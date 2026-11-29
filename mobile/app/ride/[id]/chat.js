@@ -40,8 +40,19 @@ export default function RideChatScreen() {
       .catch((err) => active && Alert.alert('Chat unavailable', getErrorMessage(err)));
 
     socket.on('connect', () =>
-      socket.emit('join_ride_chat', { rideId: id }, (res) => active && setConnected(Boolean(res?.ok))),
+      socket.emit('join_ride_chat', { rideId: id }, (res) => {
+        if (!active) return;
+        setConnected(Boolean(res?.ok));
+        if (!res?.ok && res?.error) Alert.alert('Chat unavailable', res.error);
+      }),
     );
+    socket.on('connect_error', (err) => {
+      if (!active) return;
+      setConnected(false);
+      if (err?.message === 'Too many active connections') {
+        Alert.alert('Too many connections', 'Close other open sessions and try again.');
+      }
+    });
     socket.on('disconnect', () => active && setConnected(false));
     socket.on('new_message', (message) => {
       if (active && message.rideId === id) setMessages((current) => mergeMessages(current, [message]));

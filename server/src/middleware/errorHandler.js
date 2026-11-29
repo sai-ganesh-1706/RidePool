@@ -1,8 +1,12 @@
 import { ApiError } from '../utils/ApiError.js';
 
 const PRISMA_ERRORS = {
+  P1001: [503, 'Database temporarily unavailable, please try again'],
+  P1002: [503, 'Database temporarily unavailable, please try again'],
+  P1008: [503, 'Database request timed out, please try again'],
   P2002: [409, 'This record already exists'],
   P2003: [400, 'Referenced record does not exist'],
+  P2024: [503, 'Server is busy, please try again'],
   P2025: [404, 'Record not found'],
   P2034: [409, 'Too many people are booking at once — please try again'],
 };

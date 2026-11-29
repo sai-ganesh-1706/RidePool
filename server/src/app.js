@@ -1,11 +1,11 @@
 import cors from 'cors';
 import express from 'express';
-import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import { env } from './config/env.js';
 import { prisma } from './config/prisma.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { apiIpLimiter } from './middleware/rateLimiter.js';
 import authRoutes from './modules/auth/auth.routes.js';
 import driversRoutes from './modules/drivers/drivers.routes.js';
 import locationsRoutes from './modules/locations/locations.routes.js';
@@ -31,10 +31,7 @@ app.get('/health', async (req, res) => {
   res.json({ status: 'ok' });
 });
 
-app.use(
-  '/api',
-  rateLimit({ windowMs: 15 * 60 * 1000, limit: 600, standardHeaders: true, legacyHeaders: false }),
-);
+app.use('/api', apiIpLimiter);
 app.use('/api/auth', authRoutes);
 app.use('/api/locations', locationsRoutes);
 app.use('/api/drivers', driversRoutes);

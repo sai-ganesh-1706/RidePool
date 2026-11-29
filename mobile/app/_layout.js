@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { warmUpServer } from '../src/api/client';
+import ErrorBoundary from '../src/components/ErrorBoundary';
 import { Loading } from '../src/components/StateViews';
 import { ToastProvider } from '../src/components/Toast';
 import { AuthProvider, useAuth } from '../src/context/AuthContext';
@@ -46,15 +47,17 @@ function RootNavigator() {
 
 export default function RootLayout() {
   return (
-    <SafeAreaProvider>
-      <ThemeProvider>
-        <AuthProvider>
-          <ToastProvider>
-            <StatusBar style="auto" />
-            <RootNavigator />
-          </ToastProvider>
-        </AuthProvider>
-      </ThemeProvider>
-    </SafeAreaProvider>
+    <ErrorBoundary>
+      <SafeAreaProvider>
+        <ThemeProvider>
+          <AuthProvider>
+            <ToastProvider>
+              <StatusBar style="auto" />
+              <RootNavigator />
+            </ToastProvider>
+          </AuthProvider>
+        </ThemeProvider>
+      </SafeAreaProvider>
+    </ErrorBoundary>
   );
 }

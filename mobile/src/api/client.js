@@ -36,9 +36,23 @@ client.interceptors.response.use(
 );
 
 export function getErrorMessage(error) {
-  if (error.response?.data?.message) return error.response.data.message;
-  if (error.code === 'ECONNABORTED') return 'The server took too long to respond. Please try again.';
-  if (error.message === 'Network Error') return 'Cannot reach the server. Check your internet connection.';
+  if (!error) return 'Something went wrong. Please try again.';
+  const status = error.response?.status;
+  const serverMessage = error.response?.data?.message;
+
+  if (status === 429) {
+    return serverMessage || 'Too many requests — please wait a moment and try again.';
+  }
+  if (serverMessage) return serverMessage;
+  if (status >= 500) {
+    return 'Server is temporarily busy or waking up. Please try again in a few seconds.';
+  }
+  if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') {
+    return 'The server took too long to respond. Please try again.';
+  }
+  if (error.message === 'Network Error' || error.code === 'ERR_NETWORK') {
+    return 'Cannot reach the server. Check your internet connection.';
+  }
   return 'Something went wrong. Please try again.';
 }
 

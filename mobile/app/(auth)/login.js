@@ -1,7 +1,6 @@
-import { Ionicons } from '@expo/vector-icons';
 import { Link } from 'expo-router';
 import { useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import { getErrorMessage } from '../../src/api/client';
 import Button from '../../src/components/Button';
 import InlineError from '../../src/components/InlineError';
@@ -37,10 +36,10 @@ export default function LoginScreen() {
     <Screen scroll safe contentContainerStyle={styles.content}>
       <View style={styles.hero}>
         <View style={styles.logo}>
-          <Ionicons name="car-sport" size={34} color={colors.onPrimary} />
+          <Image source={require('../../assets/icon.png')} style={styles.logoImage} resizeMode="cover" />
         </View>
-        <Text style={styles.title}>RidePool</Text>
-        <Text style={styles.subtitle}>Share autos with your hostel mates</Text>
+        <Text style={styles.title}>Ryvo</Text>
+        <Text style={styles.subtitle}>Find your co-rider. Split the fare.</Text>
       </View>
 
       <View style={styles.form}>
@@ -80,7 +79,8 @@ export default function LoginScreen() {
 const createStyles = (colors) => StyleSheet.create({
   content: { flexGrow: 1, justifyContent: 'center', padding: spacing.xl, gap: spacing.xl },
   hero: { alignItems: 'center', gap: spacing.xs },
-  logo: { width: 68, height: 68, borderRadius: radius.xl, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.sm, ...shadowStrong },
+  logo: { width: 68, height: 68, borderRadius: radius.xl, overflow: 'hidden', backgroundColor: colors.primary, marginBottom: spacing.sm, ...shadowStrong },
+  logoImage: { width: '100%', height: '100%' },
   title: { fontSize: 30, fontWeight: '800', color: colors.text },
   subtitle: { fontSize: 15, color: colors.muted },
   form: { gap: spacing.lg },
