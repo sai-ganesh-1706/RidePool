@@ -291,10 +291,10 @@ export async function updateFare(rideId, userId, totalFare) {
 }
 
 /**
- * Lets a non-creator rider claim they paid their share via UPI (optionally with last 4 UTR digits).
+ * Lets a non-creator rider claim they paid their share via UPI (optionally with last 4 UTR digits) or Cash.
  * Prevents duplicate claims by requiring current status to be PENDING.
  */
-export async function claimPayment(rideId, userId, { utrLast4 } = {}) {
+export async function claimPayment(rideId, userId, { utrLast4, paymentMethod = 'UPI' } = {}) {
   await prisma.$transaction(async (tx) => {
     const ride = await fetchRideForUpdate(rideId, tx);
     if (ride.status !== 'COMPLETED') {
@@ -317,8 +317,8 @@ export async function claimPayment(rideId, userId, { utrLast4 } = {}) {
       where: { rideId_userId: { rideId, userId } },
       data: {
         paymentStatus: 'SUBMITTED',
-        paymentMethod: 'UPI',
-        utrLast4: utrLast4 || null,
+        paymentMethod,
+        utrLast4: paymentMethod === 'UPI' ? utrLast4 || null : null,
         paymentClaimedAt: new Date(),
         paymentRejectedAt: null,
       },
@@ -344,7 +344,7 @@ export async function setPaymentStatus(rideId, actingUserId, targetUserId, { sta
       if (member.paymentStatus === 'PAID') {
         throw ApiError.conflict('This payment is already confirmed');
       }
-      const resolvedMethod = paymentMethod ?? (member.paymentStatus === 'SUBMITTED' ? 'UPI' : 'CASH');
+      const resolvedMethod = paymentMethod ?? (member.paymentStatus === 'SUBMITTED' ? (member.paymentMethod ?? 'UPI') : 'CASH');
       await tx.rideMember.update({
         where: { rideId_userId: { rideId, userId: targetUserId } },
         data: {

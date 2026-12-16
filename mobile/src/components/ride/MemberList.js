@@ -41,59 +41,69 @@ export default function MemberList({
             : null;
         const subText = [member.isCreator ? 'Organiser' : null, member.hostelBlock, paymentMeta].filter(Boolean).join(' · ') || 'Rider';
 
-        return (
-          <View key={member.userId} style={[styles.row, index > 0 && styles.divider]}>
-            <Avatar name={member.name} />
-            <View style={styles.info}>
-              <Text style={styles.name} numberOfLines={1}>
-                {member.name}
-              </Text>
-              <Text style={styles.sub} numberOfLines={1}>
-                {subText}
-              </Text>
-            </View>
+        const isSubmittedForOrganiser = completed && ride.isCreator && !member.isCreator && member.paymentStatus === 'SUBMITTED';
 
-            {completed && (
-              <View style={styles.payment}>
-                <Text style={styles.share}>{formatRupees(member.fareShare ?? 0)}</Text>
-                {ride.isCreator && !member.isCreator ? (
-                  member.paymentStatus === 'SUBMITTED' ? (
-                    <View style={styles.actions}>
+        return (
+          <View key={member.userId} style={[styles.item, index > 0 && styles.divider]}>
+            <View style={styles.row}>
+              <Avatar name={member.name} />
+              <View style={styles.info}>
+                <Text style={styles.name} numberOfLines={1}>
+                  {member.name}
+                </Text>
+                <Text style={styles.sub} numberOfLines={1}>
+                  {subText}
+                </Text>
+              </View>
+
+              {completed && (
+                <View style={styles.payment}>
+                  <Text style={styles.share}>{formatRupees(member.fareShare ?? 0)}</Text>
+                  {ride.isCreator && !member.isCreator ? (
+                    isSubmittedForOrganiser ? (
+                      <Badge label={badge.label} tone={badge.tone} />
+                    ) : member.paymentStatus === 'PAID' ? (
                       <Button
-                        title="Confirm"
-                        variant="success"
-                        disabled={busyUserId === member.userId}
-                        small
-                        onPress={() => onConfirmPayment(member)}
-                      />
-                      <Button
-                        title="Not received"
+                        title="Paid ✓"
                         variant="secondary"
                         disabled={busyUserId === member.userId}
                         small
-                        onPress={() => onRejectPayment(member)}
+                        onPress={() => onRevertPayment(member)}
                       />
-                    </View>
-                  ) : member.paymentStatus === 'PAID' ? (
-                    <Button
-                      title="Paid ✓"
-                      variant="secondary"
-                      disabled={busyUserId === member.userId}
-                      small
-                      onPress={() => onRevertPayment(member)}
-                    />
+                    ) : (
+                      <Button
+                        title="Mark paid"
+                        variant="primary"
+                        disabled={busyUserId === member.userId}
+                        small
+                        onPress={() => onMarkCashPaid(member)}
+                      />
+                    )
                   ) : (
-                    <Button
-                      title="Mark paid"
-                      variant="primary"
-                      disabled={busyUserId === member.userId}
-                      small
-                      onPress={() => onMarkCashPaid(member)}
-                    />
-                  )
-                ) : (
-                  <Badge label={badge.label} tone={badge.tone} />
-                )}
+                    <Badge label={badge.label} tone={badge.tone} />
+                  )}
+                </View>
+              )}
+            </View>
+
+            {isSubmittedForOrganiser && (
+              <View style={styles.actions}>
+                <Button
+                  title="Confirm"
+                  variant="success"
+                  disabled={busyUserId === member.userId}
+                  small
+                  style={styles.actionBtn}
+                  onPress={() => onConfirmPayment(member)}
+                />
+                <Button
+                  title="Not received"
+                  variant="secondary"
+                  disabled={busyUserId === member.userId}
+                  small
+                  style={styles.actionBtn}
+                  onPress={() => onRejectPayment(member)}
+                />
               </View>
             )}
           </View>
@@ -106,12 +116,14 @@ export default function MemberList({
 const createStyles = (colors) =>
   StyleSheet.create({
     heading: { fontSize: 12, fontWeight: '700', color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: spacing.xs },
-    row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm },
+    item: { paddingVertical: spacing.sm, gap: spacing.sm },
+    row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
     divider: { borderTopWidth: 1, borderTopColor: colors.border },
-    info: { flex: 1 },
+    info: { flex: 1, minWidth: 0 },
     name: { fontSize: 15, fontWeight: '600', color: colors.text },
     sub: { fontSize: 13, color: colors.muted },
-    payment: { alignItems: 'flex-end', gap: 6 },
-    actions: { flexDirection: 'row', gap: 6 },
+    payment: { alignItems: 'flex-end', gap: 6, flexShrink: 0 },
+    actions: { flexDirection: 'row', gap: spacing.sm },
+    actionBtn: { flex: 1 },
     share: { fontSize: 15, fontWeight: '800', color: colors.text },
   });

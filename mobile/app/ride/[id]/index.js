@@ -69,11 +69,11 @@ export default function RideDetailScreen() {
     }
   };
 
-  /** Rider submits a UPI payment claim (with optional last 4 UTR digits). */
-  const claimPayment = async (utrLast4) => {
+  /** Rider submits a UPI or Cash payment claim (with optional last 4 UTR digits for UPI). */
+  const claimPayment = async ({ paymentMethod = 'UPI', utrLast4 } = {}) => {
     setClaiming(true);
     try {
-      setData(await ridesApi.claimPayment(ride.id, utrLast4));
+      setData(await ridesApi.claimPayment(ride.id, { paymentMethod, utrLast4 }));
       toast('Payment claim submitted');
       return true;
     } catch (err) {
@@ -98,15 +98,16 @@ export default function RideDetailScreen() {
 
   const confirmPayment = (member) => {
     const share = formatRupees(member.fareShare ?? 0);
-    const utrNote = member.utrLast4 ? ` (UTR ••••${member.utrLast4})` : '';
-    Alert.alert(
-      'Confirm payment?',
-      `Verify that you received ${share} from ${member.name}${utrNote} in your UPI app.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Confirm payment', onPress: () => applyPaymentUpdate(member, 'PAID', 'UPI') },
-      ],
-    );
+    const method = member.paymentMethod ?? 'UPI';
+    const utrNote = method === 'UPI' && member.utrLast4 ? ` (UTR ••••${member.utrLast4})` : '';
+    const message =
+      method === 'CASH'
+        ? `Verify that you received ${share} in cash from ${member.name}.`
+        : `Verify that you received ${share} from ${member.name}${utrNote} in your UPI app.`;
+    Alert.alert('Confirm payment?', message, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Confirm payment', onPress: () => applyPaymentUpdate(member, 'PAID', method) },
+    ]);
   };
 
   const rejectPayment = (member) => {

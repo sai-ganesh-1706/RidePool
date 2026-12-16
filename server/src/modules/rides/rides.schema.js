@@ -34,6 +34,7 @@ export const paymentSchema = z.object({
 });
 
 export const claimPaymentSchema = z.object({
+  paymentMethod: z.enum(['UPI', 'CASH']).default('UPI'),
   utrLast4: z
     .string()
     .trim()
