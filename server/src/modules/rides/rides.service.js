@@ -232,7 +232,16 @@ async function applyFareSplit(tx, ride, totalFare) {
 
   await tx.rideMember.updateMany({
     where: { rideId: ride.id, status: 'JOINED', userId: { not: ride.creatorId } },
-    data: { fareShare: riderShare, paymentStatus: 'PENDING' },
+    data: {
+      fareShare: riderShare,
+      paymentStatus: 'PENDING',
+      paymentMethod: null,
+      utrLast4: null,
+      paymentClaimedAt: null,
+      paymentConfirmedAt: null,
+      paymentRejectedAt: null,
+      paymentConfirmedBy: null,
+    },
   });
   // The creator paid the driver up front, so their own share is already paid.
   await tx.rideMember.update({
@@ -270,8 +279,8 @@ export async function updateFare(rideId, userId, totalFare) {
     const ride = await fetchRideForUpdate(rideId, tx);
     assertCreator(ride, userId);
     if (ride.status !== 'COMPLETED') throw ApiError.conflict('The fare can only be edited after the ride is completed');
-    if (ride.members.some((member) => member.userId !== ride.creatorId && member.paymentStatus === 'PAID')) {
-      throw ApiError.conflict('Some riders are already marked as paid, so the fare can no longer be changed');
+    if (ride.members.some((member) => member.userId !== ride.creatorId && member.paymentStatus !== 'PENDING')) {
+      throw ApiError.conflict('Some riders have already submitted or completed payment, so the fare can no longer be changed');
     }
 
     await applyFareSplit(tx, ride, totalFare);
@@ -281,15 +290,85 @@ export async function updateFare(rideId, userId, totalFare) {
   return getRide(rideId, userId);
 }
 
-export async function setPaymentStatus(rideId, actingUserId, targetUserId, status) {
-  const ride = await fetchRide(rideId);
-  assertCreator(ride, actingUserId);
-  if (ride.status !== 'COMPLETED') throw ApiError.conflict('Payments can be tracked after the ride is completed');
+/**
+ * Lets a non-creator rider claim they paid their share via UPI (optionally with last 4 UTR digits).
+ * Prevents duplicate claims by requiring current status to be PENDING.
+ */
+export async function claimPayment(rideId, userId, { utrLast4 } = {}) {
+  await prisma.$transaction(async (tx) => {
+    const ride = await fetchRideForUpdate(rideId, tx);
+    if (ride.status !== 'COMPLETED') {
+      throw ApiError.conflict('Payments can only be submitted after the ride is completed');
+    }
+    if (ride.creatorId === userId) {
+      throw ApiError.badRequest('Organiser share is already settled');
+    }
 
-  const { count } = await prisma.rideMember.updateMany({
-    where: { rideId, userId: targetUserId, status: 'JOINED' },
-    data: { paymentStatus: status },
-  });
-  if (count === 0) throw ApiError.notFound('Rider not found in this ride');
+    const member = ride.members.find((m) => m.userId === userId);
+    if (!member) throw ApiError.forbidden('You are not part of this ride');
+    if (member.paymentStatus === 'SUBMITTED') {
+      throw ApiError.conflict('You have already submitted your payment claim');
+    }
+    if (member.paymentStatus === 'PAID') {
+      throw ApiError.conflict('Your payment has already been confirmed');
+    }
+
+    await tx.rideMember.update({
+      where: { rideId_userId: { rideId, userId } },
+      data: {
+        paymentStatus: 'SUBMITTED',
+        paymentMethod: 'UPI',
+        utrLast4: utrLast4 || null,
+        paymentClaimedAt: new Date(),
+        paymentRejectedAt: null,
+      },
+    });
+  }, TX_OPTIONS);
+
+  return getRide(rideId, userId);
+}
+
+export async function setPaymentStatus(rideId, actingUserId, targetUserId, { status, paymentMethod } = {}) {
+  await prisma.$transaction(async (tx) => {
+    const ride = await fetchRideForUpdate(rideId, tx);
+    assertCreator(ride, actingUserId);
+    if (ride.status !== 'COMPLETED') throw ApiError.conflict('Payments can be tracked after the ride is completed');
+    if (targetUserId === ride.creatorId) {
+      throw ApiError.badRequest('Organiser share is already settled');
+    }
+
+    const member = ride.members.find((m) => m.userId === targetUserId);
+    if (!member) throw ApiError.notFound('Rider not found in this ride');
+
+    if (status === 'PAID') {
+      if (member.paymentStatus === 'PAID') {
+        throw ApiError.conflict('This payment is already confirmed');
+      }
+      const resolvedMethod = paymentMethod ?? (member.paymentStatus === 'SUBMITTED' ? 'UPI' : 'CASH');
+      await tx.rideMember.update({
+        where: { rideId_userId: { rideId, userId: targetUserId } },
+        data: {
+          paymentStatus: 'PAID',
+          paymentMethod: resolvedMethod,
+          paymentConfirmedAt: new Date(),
+          paymentConfirmedBy: actingUserId,
+          paymentRejectedAt: null,
+        },
+      });
+    } else {
+      await tx.rideMember.update({
+        where: { rideId_userId: { rideId, userId: targetUserId } },
+        data: {
+          paymentStatus: 'PENDING',
+          paymentMethod: null,
+          utrLast4: null,
+          paymentConfirmedAt: null,
+          paymentConfirmedBy: null,
+          paymentRejectedAt: new Date(),
+        },
+      });
+    }
+  }, TX_OPTIONS);
+
   return getRide(rideId, actingUserId);
 }

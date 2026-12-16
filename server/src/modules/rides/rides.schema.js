@@ -28,4 +28,16 @@ export const completeRideSchema = z.object({
 });
 
 export const paymentParams = z.object({ id: uuid, userId: uuid });
-export const paymentSchema = z.object({ status: z.enum(['PENDING', 'PAID']) });
+export const paymentSchema = z.object({
+  status: z.enum(['PENDING', 'PAID']),
+  paymentMethod: z.enum(['UPI', 'CASH']).optional(),
+});
+
+export const claimPaymentSchema = z.object({
+  utrLast4: z
+    .string()
+    .trim()
+    .regex(/^\d{4}$/, 'Enter the last 4 digits of your UTR')
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
+});

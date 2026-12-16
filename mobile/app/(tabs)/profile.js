@@ -20,20 +20,28 @@ export default function ProfileScreen() {
     phone: user.phone,
     hostelBlock: user.hostelBlock ?? '',
     roomNumber: user.roomNumber ?? '',
+    upiId: user.upiId ?? '',
   });
   const [saving, setSaving] = useState(false);
 
   const set = (key) => (value) => setForm((prev) => ({ ...prev, [key]: value }));
+  const normalizedUpi = form.upiId.trim().toLowerCase();
+  const upiValid = !normalizedUpi || /^[a-z0-9.\-_]{2,256}@[a-z]{2,64}$/.test(normalizedUpi);
   const changed =
     form.name !== user.name ||
     form.phone !== user.phone ||
     form.hostelBlock !== (user.hostelBlock ?? '') ||
-    form.roomNumber !== (user.roomNumber ?? '');
+    form.roomNumber !== (user.roomNumber ?? '') ||
+    normalizedUpi !== (user.upiId ?? '');
 
   const save = async () => {
+    if (!upiValid) {
+      Alert.alert('Invalid UPI ID', 'Enter a valid UPI ID like name@okicici');
+      return;
+    }
     setSaving(true);
     try {
-      await updateProfile(form);
+      await updateProfile({ ...form, upiId: normalizedUpi });
       toast('Profile updated');
     } catch (err) {
       Alert.alert('Could not save', getErrorMessage(err));
@@ -68,7 +76,16 @@ export default function ProfileScreen() {
             <TextField label="Room no." value={form.roomNumber} onChangeText={set('roomNumber')} />
           </View>
         </View>
-        <Button title="Save changes" loading={saving} disabled={!changed || !form.name.trim() || !form.phone.trim()} onPress={save} />
+        <TextField
+          label="UPI ID (for receiving ride shares)"
+          value={form.upiId}
+          onChangeText={set('upiId')}
+          placeholder="e.g. rahul@okicici"
+          autoCapitalize="none"
+          autoCorrect={false}
+          error={!upiValid ? 'Enter a valid UPI ID (e.g. name@upi)' : undefined}
+        />
+        <Button title="Save changes" loading={saving} disabled={!changed || !form.name.trim() || !form.phone.trim() || !upiValid} onPress={save} />
       </Card>
 
       <Button title="Log out" variant="danger" onPress={confirmLogout} />

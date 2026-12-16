@@ -27,7 +27,13 @@ enum MemberStatus {
 
 enum PaymentStatus {
   PENDING
+  SUBMITTED
   PAID
+}
+
+enum PaymentMethod {
+  UPI
+  CASH
 }
 
 enum VehicleType {
@@ -44,6 +50,7 @@ model User {
   passwordHash String
   hostelBlock  String?
   roomNumber   String?
+  upiId        String?
   role         Role     @default(STUDENT)
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
@@ -119,13 +126,19 @@ model Ride {
 }
 
 model RideMember {
-  id            String        @id @default(uuid())
-  rideId        String
-  userId        String
-  status        MemberStatus  @default(JOINED)
-  fareShare     Int?
-  paymentStatus PaymentStatus @default(PENDING)
-  joinedAt      DateTime      @default(now())
+  id                 String         @id @default(uuid())
+  rideId             String
+  userId             String
+  status             MemberStatus   @default(JOINED)
+  fareShare          Int?
+  paymentStatus      PaymentStatus  @default(PENDING)
+  paymentMethod      PaymentMethod?
+  utrLast4           String?
+  paymentClaimedAt   DateTime?
+  paymentConfirmedAt DateTime?
+  paymentRejectedAt  DateTime?
+  paymentConfirmedBy String?
+  joinedAt           DateTime       @default(now())
 
   ride Ride @relation(fields: [rideId], references: [id], onDelete: Cascade)
   user User @relation(fields: [userId], references: [id])

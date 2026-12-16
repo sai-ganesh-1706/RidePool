@@ -8,6 +8,18 @@ const phone = z
 
 const optionalText = (max) => z.string().trim().max(max).optional().or(z.literal('').transform(() => undefined));
 
+const optionalUpiId = z
+  .union([
+    z.literal('').transform(() => null),
+    z.null(),
+    z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(/^[a-z0-9.\-_]{2,256}@[a-z]{2,64}$/, 'Enter a valid UPI ID (e.g. name@upi)'),
+  ])
+  .optional();
+
 export const registerSchema = z.object({
   name: z.string().trim().min(2, 'Name is too short').max(100),
   email: z.string().trim().toLowerCase().email('Enter a valid email'),
@@ -27,4 +39,5 @@ export const updateProfileSchema = z.object({
   phone: phone.optional(),
   hostelBlock: optionalText(50),
   roomNumber: optionalText(20),
+  upiId: optionalUpiId,
 });

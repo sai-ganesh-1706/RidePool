@@ -14,6 +14,7 @@ export const toPublicUser = (user) => ({
   phone: user.phone,
   hostelBlock: user.hostelBlock,
   roomNumber: user.roomNumber,
+  upiId: user.upiId ?? null,
   role: user.role,
 });
 

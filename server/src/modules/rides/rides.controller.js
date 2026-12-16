@@ -46,9 +46,13 @@ export const updateFare = asyncHandler(async (req, res) => {
   res.json({ ride: await ridesService.updateFare(req.params.id, req.user.id, req.body.totalFare) });
 });
 
+export const claimPayment = asyncHandler(async (req, res) => {
+  res.json({ ride: await ridesService.claimPayment(req.params.id, req.user.id, req.body) });
+});
+
 export const setPayment = asyncHandler(async (req, res) => {
   const { id, userId } = req.params;
-  res.json({ ride: await ridesService.setPaymentStatus(id, req.user.id, userId, req.body.status) });
+  res.json({ ride: await ridesService.setPaymentStatus(id, req.user.id, userId, req.body) });
 });
 
 export const messages = asyncHandler(async (req, res) => {

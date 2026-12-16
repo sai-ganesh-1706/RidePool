@@ -5,6 +5,7 @@ import { validate } from '../../middleware/validate.js';
 import { idParams } from '../../utils/schemas.js';
 import * as controller from './rides.controller.js';
 import {
+  claimPaymentSchema,
   completeRideSchema,
   createRideSchema,
   listRidesQuery,
@@ -32,6 +33,7 @@ router.post('/:id/cancel', writeLimiter, withId, controller.cancel);
 router.patch('/:id/driver', writeLimiter, withId, validate(setDriverSchema), controller.setDriver);
 router.post('/:id/complete', writeLimiter, withId, validate(completeRideSchema), controller.complete);
 router.patch('/:id/fare', writeLimiter, withId, validate(completeRideSchema), controller.updateFare);
+router.post('/:id/pay-claim', writeLimiter, withId, validate(claimPaymentSchema), controller.claimPayment);
 router.patch(
   '/:id/members/:userId/payment',
   writeLimiter,

@@ -14,7 +14,11 @@ export const ridesApi = {
   setDriver: (id, driverId) => client.patch(`/rides/${id}/driver`, { driverId }).then(unwrapRide),
   complete: (id, totalFare) => client.post(`/rides/${id}/complete`, { totalFare }).then(unwrapRide),
   updateFare: (id, totalFare) => client.patch(`/rides/${id}/fare`, { totalFare }).then(unwrapRide),
-  setPayment: (id, userId, status) =>
-    client.patch(`/rides/${id}/members/${userId}/payment`, { status }).then(unwrapRide),
+  claimPayment: (id, utrLast4) =>
+    client.post(`/rides/${id}/pay-claim`, utrLast4 ? { utrLast4 } : {}).then(unwrapRide),
+  setPayment: (id, userId, status, paymentMethod) =>
+    client
+      .patch(`/rides/${id}/members/${userId}/payment`, paymentMethod ? { status, paymentMethod } : { status })
+      .then(unwrapRide),
   messages: (id) => client.get(`/rides/${id}/messages`).then((r) => r.data.messages),
 };

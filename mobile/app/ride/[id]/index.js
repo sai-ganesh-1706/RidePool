@@ -21,7 +21,7 @@ import { useToast } from '../../../src/components/Toast';
 import { useAuth } from '../../../src/context/AuthContext';
 import useApi from '../../../src/hooks/useApi';
 import { spacing, useThemedStyles } from '../../../src/theme';
-import { formatDateTime, rideStatusMeta } from '../../../src/utils/format';
+import { formatDateTime, formatRupees, rideStatusMeta } from '../../../src/utils/format';
 
 export default function RideDetailScreen() {
   const { colors, styles } = useThemedStyles(createStyles);
@@ -42,6 +42,7 @@ export default function RideDetailScreen() {
   const [busy, setBusy] = useState(false);
   const [modal, setModal] = useState(null); // 'fare' | 'editFare' | 'driver' | 'rate'
   const [payingUserId, setPayingUserId] = useState(null);
+  const [claiming, setClaiming] = useState(false);
 
   if (loading && !ride) return <Loading />;
   if (error && !ride) return <ErrorState message={error} onRetry={reload} />;
@@ -68,23 +69,79 @@ export default function RideDetailScreen() {
     }
   };
 
-  /** Flips the paid badge immediately and rolls back if the server says no. */
-  const togglePayment = async (member) => {
-    const next = member.paymentStatus === 'PAID' ? 'PENDING' : 'PAID';
-    const previous = ride;
-    setPayingUserId(member.userId);
-    setData((current) => ({
-      ...current,
-      members: current.members.map((m) => (m.userId === member.userId ? { ...m, paymentStatus: next } : m)),
-    }));
+  /** Rider submits a UPI payment claim (with optional last 4 UTR digits). */
+  const claimPayment = async (utrLast4) => {
+    setClaiming(true);
     try {
-      setData(await ridesApi.setPayment(ride.id, member.userId, next));
+      setData(await ridesApi.claimPayment(ride.id, utrLast4));
+      toast('Payment claim submitted');
+      return true;
     } catch (err) {
-      setData(previous);
+      Alert.alert('Couldn’t submit claim', getErrorMessage(err));
+      return false;
+    } finally {
+      setClaiming(false);
+    }
+  };
+
+  const applyPaymentUpdate = async (member, status, paymentMethod) => {
+    setPayingUserId(member.userId);
+    try {
+      setData(await ridesApi.setPayment(ride.id, member.userId, status, paymentMethod));
+      toast(status === 'PAID' ? `Marked ${member.name} as paid` : `Reset ${member.name} to pending`);
+    } catch (err) {
       Alert.alert('Couldn’t update payment', getErrorMessage(err));
     } finally {
       setPayingUserId(null);
     }
+  };
+
+  const confirmPayment = (member) => {
+    const share = formatRupees(member.fareShare ?? 0);
+    const utrNote = member.utrLast4 ? ` (UTR ••••${member.utrLast4})` : '';
+    Alert.alert(
+      'Confirm payment?',
+      `Verify that you received ${share} from ${member.name}${utrNote} in your UPI app.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Confirm payment', onPress: () => applyPaymentUpdate(member, 'PAID', 'UPI') },
+      ],
+    );
+  };
+
+  const rejectPayment = (member) => {
+    const share = formatRupees(member.fareShare ?? 0);
+    Alert.alert(
+      'Payment not received?',
+      `Reset ${member.name}’s ${share} claim back to Pending so they can retry.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Not received', style: 'destructive', onPress: () => applyPaymentUpdate(member, 'PENDING') },
+      ],
+    );
+  };
+
+  const markCashPaid = (member) => {
+    const share = formatRupees(member.fareShare ?? 0);
+    Alert.alert(
+      'Mark as paid?',
+      `Confirm that ${member.name} paid you ${share} (e.g. in cash or directly).`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Mark paid', onPress: () => applyPaymentUpdate(member, 'PAID', 'CASH') },
+      ],
+    );
+  };
+
+  const revertPayment = (member) => {
+    Alert.alert(
+      'Undo paid status?',
+      `Mark ${member.name}’s share as Pending again?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Undo', style: 'destructive', onPress: () => applyPaymentUpdate(member, 'PENDING') },
+      ],
+    );
   };
 
   const confirm = (title, message, confirmLabel, onConfirm) =>
@@ -113,12 +170,25 @@ export default function RideDetailScreen() {
       </Card>
 
       {ride.status === 'COMPLETED' && ride.isMember && (
-        <SettlementCard ride={ride} userId={user.id} onEditFare={() => setModal('editFare')} />
+        <SettlementCard
+          ride={ride}
+          userId={user.id}
+          claiming={claiming}
+          onEditFare={() => setModal('editFare')}
+          onClaimPayment={claimPayment}
+        />
       )}
 
       <DriverPanel ride={ride} onChangeDriver={() => setModal('driver')} />
 
-      <MemberList ride={ride} busyUserId={payingUserId} onTogglePayment={togglePayment} />
+      <MemberList
+        ride={ride}
+        busyUserId={payingUserId}
+        onConfirmPayment={confirmPayment}
+        onRejectPayment={rejectPayment}
+        onMarkCashPaid={markCashPaid}
+        onRevertPayment={revertPayment}
+      />
 
       {isActive && !ride.isMember &&
         (ride.seatsLeft > 0 ? (
@@ -178,7 +248,11 @@ export default function RideDetailScreen() {
         onSubmit={(total) =>
           modal === 'editFare'
             ? run(() => ridesApi.updateFare(ride.id, total), { success: 'Fare updated' })
-            : run(() => ridesApi.complete(ride.id, total), { success: 'Ride completed 🎉' })
+            : run(() => ridesApi.complete(ride.id, total), {
+                success: user.upiId
+                  ? 'Ride completed 🎉'
+                  : 'Ride completed! Add your UPI ID in Profile so riders can pay you.',
+              })
         }
       />
       <DriverPickerModal
