@@ -17,7 +17,7 @@ export const RIDE_INCLUDE = {
   members: {
     where: { status: 'JOINED' },
     orderBy: { joinedAt: 'asc' },
-    include: { user: { select: { id: true, name: true, hostelBlock: true } } },
+    include: { user: { select: { id: true, name: true, hostelBlock: true, phone: true } } },
   },
 };
 
@@ -47,6 +47,8 @@ export function serializeRide(ride, viewerId) {
       userId: member.userId,
       name: member.user.name,
       hostelBlock: member.user.hostelBlock,
+      // Only reveal co-riders' phone numbers to riders who actually joined this ride.
+      phone: isMember ? member.user.phone : null,
       isCreator: member.userId === ride.creatorId,
       fareShare: member.fareShare,
       paymentStatus: member.paymentStatus,

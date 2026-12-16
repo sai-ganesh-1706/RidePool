@@ -184,6 +184,7 @@ export default function RideDetailScreen() {
 
       <MemberList
         ride={ride}
+        userId={user.id}
         busyUserId={payingUserId}
         onConfirmPayment={confirmPayment}
         onRejectPayment={rejectPayment}

@@ -1,10 +1,12 @@
-import { StyleSheet, Text, View } from 'react-native';
-import { spacing, useThemedStyles } from '../../theme';
+import { Ionicons } from '@expo/vector-icons';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { radius, spacing, useThemedStyles } from '../../theme';
 import { formatRupees } from '../../utils/format';
 import Avatar from '../Avatar';
 import Badge from '../Badge';
 import Button from '../Button';
 import Card from '../Card';
+import { callNumber } from '../DriverCard';
 
 const STATUS_BADGE = {
   PAID: { label: 'Paid', tone: 'success' },
@@ -14,13 +16,14 @@ const STATUS_BADGE = {
 
 export default function MemberList({
   ride,
+  userId,
   busyUserId,
   onConfirmPayment,
   onRejectPayment,
   onMarkCashPaid,
   onRevertPayment,
 }) {
-  const { styles } = useThemedStyles(createStyles);
+  const { colors, styles } = useThemedStyles(createStyles);
   const completed = ride.status === 'COMPLETED';
 
   return (
@@ -42,6 +45,7 @@ export default function MemberList({
         const subText = [member.isCreator ? 'Organiser' : null, member.hostelBlock, paymentMeta].filter(Boolean).join(' · ') || 'Rider';
 
         const isSubmittedForOrganiser = completed && ride.isCreator && !member.isCreator && member.paymentStatus === 'SUBMITTED';
+        const canCall = ride.isMember && member.userId !== userId && Boolean(member.phone);
 
         return (
           <View key={member.userId} style={[styles.item, index > 0 && styles.divider]}>
@@ -54,7 +58,23 @@ export default function MemberList({
                 <Text style={styles.sub} numberOfLines={1}>
                   {subText}
                 </Text>
+                {canCall && (
+                  <Text style={styles.phone} numberOfLines={1}>
+                    {member.phone}
+                  </Text>
+                )}
               </View>
+
+              {canCall && (
+                <Pressable
+                  onPress={() => callNumber(member.phone)}
+                  hitSlop={8}
+                  accessibilityLabel={`Call ${member.name}`}
+                  style={({ pressed }) => [styles.callBtn, pressed && { opacity: 0.7 }]}
+                >
+                  <Ionicons name="call" size={18} color={colors.success} />
+                </Pressable>
+              )}
 
               {completed && (
                 <View style={styles.payment}>
@@ -122,6 +142,16 @@ const createStyles = (colors) =>
     info: { flex: 1, minWidth: 0 },
     name: { fontSize: 15, fontWeight: '600', color: colors.text },
     sub: { fontSize: 13, color: colors.muted },
+    phone: { fontSize: 12, fontWeight: '600', color: colors.textSoft, marginTop: 2 },
+    callBtn: {
+      width: 36,
+      height: 36,
+      borderRadius: radius.pill,
+      backgroundColor: colors.successSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+      flexShrink: 0,
+    },
     payment: { alignItems: 'flex-end', gap: 6, flexShrink: 0 },
     actions: { flexDirection: 'row', gap: spacing.sm },
     actionBtn: { flex: 1 },
