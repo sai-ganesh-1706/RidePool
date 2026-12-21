@@ -2,6 +2,14 @@ import { verifyToken } from '../../utils/token.js';
 import { assertRideMember, sendMessage } from './chat.service.js';
 
 const roomName = (rideId) => `ride:${rideId}`;
+const watchRoomName = (rideId) => `ride_watch:${rideId}`;
+
+let ioRef = null;
+
+/** Broadcasts a lightweight invalidation signal to clients viewing a ride. */
+export function emitRideUpdated(rideId) {
+  ioRef?.to(watchRoomName(rideId)).emit('ride_updated', { rideId });
+}
 
 const MAX_SOCKETS_PER_USER = 5;
 const MAX_TRACKED_BUCKETS = 10_000;
@@ -53,6 +61,7 @@ const withAck = (socket, handler) => async (payload, ack) => {
 };
 
 export function registerChatSocket(io) {
+  ioRef = io;
   const activeSockets = new Map();
 
   io.use((socket, next) => {
@@ -76,6 +85,18 @@ export function registerChatSocket(io) {
       const nextCount = (activeSockets.get(userId) ?? 1) - 1;
       if (nextCount <= 0) activeSockets.delete(userId);
       else activeSockets.set(userId, nextCount);
+    });
+
+    socket.on('watch_ride', ({ rideId } = {}) => {
+      if (typeof rideId === 'string' && rideId.length > 0 && rideId.length <= 64) {
+        socket.join(watchRoomName(rideId));
+      }
+    });
+
+    socket.on('unwatch_ride', ({ rideId } = {}) => {
+      if (typeof rideId === 'string' && rideId.length > 0 && rideId.length <= 64) {
+        socket.leave(watchRoomName(rideId));
+      }
     });
 
     socket.on(

@@ -1,10 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { getErrorMessage } from '../../../src/api/client';
 import { driversApi } from '../../../src/api/drivers';
 import { ridesApi } from '../../../src/api/rides';
+import { createSocket } from '../../../src/api/socket';
 import Badge from '../../../src/components/Badge';
 import Button from '../../../src/components/Button';
 import Card from '../../../src/components/Card';
@@ -27,7 +28,7 @@ export default function RideDetailScreen() {
   const { colors, styles } = useThemedStyles(createStyles);
   const { id } = useLocalSearchParams();
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, token } = useAuth();
   const toast = useToast();
   const {
     data: ride,
@@ -38,6 +39,19 @@ export default function RideDetailScreen() {
     reload,
     setData,
   } = useApi(() => ridesApi.get(id), [id], { cacheKey: `ride:${id}` });
+
+  useEffect(() => {
+    if (!token || !id) return undefined;
+    const socket = createSocket(token);
+    socket.on('connect', () => socket.emit('watch_ride', { rideId: id }));
+    socket.on('ride_updated', (payload) => {
+      if (payload?.rideId === id) refresh();
+    });
+    return () => {
+      socket.emit('unwatch_ride', { rideId: id });
+      socket.disconnect();
+    };
+  }, [id, token, refresh]);
 
   const [busy, setBusy] = useState(false);
   const [modal, setModal] = useState(null); // 'fare' | 'editFare' | 'driver' | 'rate'

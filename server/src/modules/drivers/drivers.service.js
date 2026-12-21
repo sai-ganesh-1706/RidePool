@@ -112,9 +112,27 @@ export async function rateDriver(userId, driverId, { rating, review }) {
 }
 
 /**
+ * Checks whether a driver is already assigned to another MATCHED ride within ±30 min.
+ */
+export async function isDriverBusy(driverId, departureTime, { excludeRideId, db = prisma } = {}) {
+  const t = departureTime.getTime();
+  const conflict = await db.ride.findFirst({
+    where: {
+      driverId,
+      status: 'MATCHED',
+      ...(excludeRideId && { id: { not: excludeRideId } }),
+      departureTime: { gte: new Date(t - BUSY_WINDOW_MS), lte: new Date(t + BUSY_WINDOW_MS) },
+    },
+    select: { id: true },
+  });
+  return Boolean(conflict);
+}
+
+/**
  * Picks the best verified driver for a ride departing at `departureTime`.
  * Prefers drivers who are not already booked within ±30 min, then higher rating,
  * then fewer completed rides (spreads work across drivers).
+ * Locks the chosen driver row inside a transaction so concurrent rides cannot double-book.
  */
 export async function pickAvailableDriver(departureTime, db = prisma) {
   const t = departureTime.getTime();
@@ -139,6 +157,20 @@ export async function pickAvailableDriver(departureTime, db = prisma) {
   const ranked = [...candidates].sort(
     (a, b) => Number(busy.has(a.id)) - Number(busy.has(b.id)) || score(b) - score(a) || a.totalRides - b.totalRides,
   );
+
+  for (const candidate of ranked) {
+    // Lock the driver row when inside a transaction so two concurrent rides don't pick the same driver.
+    if (typeof db.$queryRaw === 'function') {
+      const locked = await db.$queryRaw`
+        SELECT id FROM drivers WHERE id = ${candidate.id} AND "isActive" = true AND "isVerified" = true FOR UPDATE
+      `;
+      if (!locked?.length) continue;
+    }
+
+    if (busy.has(candidate.id)) return candidate; // all non-busy candidates already checked
+    const nowBusy = await isDriverBusy(candidate.id, departureTime, { db });
+    if (!nowBusy) return candidate;
+  }
 
   return ranked[0] ?? null;
 }

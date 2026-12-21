@@ -1,6 +1,7 @@
 import { prisma } from '../../config/prisma.js';
 import { ApiError } from '../../utils/ApiError.js';
-import { pickAvailableDriver } from '../drivers/drivers.service.js';
+import { isDriverBusy, pickAvailableDriver } from '../drivers/drivers.service.js';
+import { emitRideUpdated } from '../chat/chat.socket.js';
 import { RIDE_INCLUDE, serializeRide } from './rides.serializer.js';
 
 const ACTIVE_STATUSES = ['OPEN', 'MATCHED'];
@@ -8,6 +9,8 @@ const MATCH_WINDOW_MS = 30 * 60 * 1000;
 const DEPARTED_GRACE_MS = 15 * 60 * 1000;
 const MIN_RIDERS_FOR_MATCH = 2;
 const MAX_RIDES_CREATED_PER_DAY = 5;
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 // A row lock on the ride (see `fetchRideForUpdate`) already serialises concurrent join/leave/complete
 // calls, so the much slower SERIALIZABLE isolation level (which also aborts with retryable errors
 // under load) isn't needed.
@@ -25,6 +28,30 @@ async function fetchRide(id, db = prisma) {
 async function fetchRideForUpdate(id, tx) {
   await tx.$queryRaw`SELECT id FROM rides WHERE id = ${id} FOR UPDATE`;
   return fetchRide(id, tx);
+}
+
+/** Returns midnight in Asia/Kolkata (IST, UTC+05:30) as a UTC Date. */
+export function startOfIstDay(now = new Date()) {
+  const istMs = now.getTime() + IST_OFFSET_MS;
+  const istMidnightMs = Math.floor(istMs / DAY_MS) * DAY_MS;
+  return new Date(istMidnightMs - IST_OFFSET_MS);
+}
+
+/** Prevents a student from creating or joining overlapping active rides within ±30 min. */
+async function assertNoOverlappingRide(db, userId, departureTime, excludeRideId) {
+  const t = departureTime.getTime();
+  const overlap = await db.ride.findFirst({
+    where: {
+      ...(excludeRideId && { id: { not: excludeRideId } }),
+      status: { in: ACTIVE_STATUSES },
+      departureTime: { gte: new Date(t - MATCH_WINDOW_MS), lte: new Date(t + MATCH_WINDOW_MS) },
+      members: { some: { userId, status: 'JOINED' } },
+    },
+    select: { id: true },
+  });
+  if (overlap) {
+    throw ApiError.conflict('You already have an active ride scheduled around this time');
+  }
 }
 
 /**
@@ -128,14 +155,15 @@ export async function createRide(userId, input) {
     throw ApiError.badRequest('Departure time must be in the future');
   }
 
-  const startOfDay = new Date();
-  startOfDay.setHours(0, 0, 0, 0);
+  const startOfDay = startOfIstDay();
   const createdToday = await prisma.ride.count({
     where: { creatorId: userId, createdAt: { gte: startOfDay } },
   });
   if (createdToday >= MAX_RIDES_CREATED_PER_DAY) {
     throw ApiError.tooMany(`You can post at most ${MAX_RIDES_CREATED_PER_DAY} rides per day`);
   }
+
+  await assertNoOverlappingRide(prisma, userId, departureTime);
 
   const ride = await prisma.ride.create({
     data: {
@@ -162,6 +190,7 @@ export async function joinRide(rideId, userId) {
       throw ApiError.conflict('You have already joined this ride');
     }
     if (ride.members.length >= ride.maxRiders) throw ApiError.conflict('This ride is full');
+    await assertNoOverlappingRide(tx, userId, ride.departureTime, rideId);
 
     await tx.rideMember.upsert({
       where: { rideId_userId: { rideId, userId } },
@@ -171,6 +200,7 @@ export async function joinRide(rideId, userId) {
     await syncMatchState(tx, ride, ride.members.length + 1);
   }, TX_OPTIONS);
 
+  emitRideUpdated(rideId);
   return getRide(rideId, userId);
 }
 
@@ -193,34 +223,44 @@ export async function leaveRide(rideId, userId) {
     await syncMatchState(tx, ride, ride.members.length - 1);
   }, TX_OPTIONS);
 
+  emitRideUpdated(rideId);
   return getRide(rideId, userId);
 }
 
 export async function cancelRide(rideId, userId) {
-  const ride = await fetchRide(rideId);
-  assertCreator(ride, userId);
-  assertActive(ride);
-  const updated = await prisma.ride.update({
-    where: { id: rideId },
-    data: { status: 'CANCELLED' },
-    include: RIDE_INCLUDE,
-  });
-  return serializeRide(updated, userId);
+  await prisma.$transaction(async (tx) => {
+    const ride = await fetchRideForUpdate(rideId, tx);
+    assertCreator(ride, userId);
+    assertActive(ride);
+    await tx.ride.update({
+      where: { id: rideId },
+      data: { status: 'CANCELLED', driverId: null },
+    });
+  }, TX_OPTIONS);
+
+  emitRideUpdated(rideId);
+  return getRide(rideId, userId);
 }
 
 export async function setRideDriver(rideId, userId, driverId) {
-  const ride = await fetchRide(rideId);
-  assertCreator(ride, userId);
-  assertActive(ride);
+  await prisma.$transaction(async (tx) => {
+    const ride = await fetchRideForUpdate(rideId, tx);
+    assertCreator(ride, userId);
+    assertActive(ride);
 
-  const driver = await prisma.driver.findFirst({
-    where: { id: driverId, isActive: true, isVerified: true },
-    select: { id: true },
-  });
-  if (!driver) throw ApiError.badRequest('Choose a verified driver');
+    const lockedDriver = await tx.$queryRaw`
+      SELECT id FROM drivers WHERE id = ${driverId} AND "isActive" = true AND "isVerified" = true FOR UPDATE
+    `;
+    if (!lockedDriver?.length) throw ApiError.badRequest('Choose a verified driver');
 
-  const updated = await prisma.ride.update({ where: { id: rideId }, data: { driverId }, include: RIDE_INCLUDE });
-  return serializeRide(updated, userId);
+    const busy = await isDriverBusy(driverId, ride.departureTime, { excludeRideId: rideId, db: tx });
+    if (busy) throw ApiError.conflict('This driver is already assigned to another ride at that time');
+
+    await tx.ride.update({ where: { id: rideId }, data: { driverId } });
+  }, TX_OPTIONS);
+
+  emitRideUpdated(rideId);
+  return getRide(rideId, userId);
 }
 
 /** Writes each rider's share for `totalFare`; the organiser's own share is settled by definition. */
@@ -266,6 +306,7 @@ export async function completeRide(rideId, userId, totalFare) {
     }
   }, TX_OPTIONS);
 
+  emitRideUpdated(rideId);
   return getRide(rideId, userId);
 }
 
@@ -287,6 +328,7 @@ export async function updateFare(rideId, userId, totalFare) {
     await tx.ride.update({ where: { id: rideId }, data: { totalFare } });
   }, TX_OPTIONS);
 
+  emitRideUpdated(rideId);
   return getRide(rideId, userId);
 }
 
@@ -325,6 +367,7 @@ export async function claimPayment(rideId, userId, { utrLast4, paymentMethod = '
     });
   }, TX_OPTIONS);
 
+  emitRideUpdated(rideId);
   return getRide(rideId, userId);
 }
 
@@ -370,5 +413,6 @@ export async function setPaymentStatus(rideId, actingUserId, targetUserId, { sta
     }
   }, TX_OPTIONS);
 
+  emitRideUpdated(rideId);
   return getRide(rideId, actingUserId);
 }
