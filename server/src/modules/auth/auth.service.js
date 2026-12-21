@@ -66,3 +66,7 @@ export async function updateProfile(userId, data) {
   const user = await prisma.user.update({ where: { id: userId }, data });
   return toPublicUser(user);
 }
+
+export async function updatePushToken(userId, pushToken) {
+  await prisma.user.update({ where: { id: userId }, data: { pushToken } });
+}

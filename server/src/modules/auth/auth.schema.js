@@ -41,3 +41,11 @@ export const updateProfileSchema = z.object({
   roomNumber: optionalText(20),
   upiId: optionalUpiId,
 });
+
+export const pushTokenSchema = z.object({
+  pushToken: z
+    .string()
+    .trim()
+    .regex(/^(ExponentPushToken|ExpoPushToken)\[[^\]]+\]$/, 'Invalid Expo push token')
+    .nullable(),
+});

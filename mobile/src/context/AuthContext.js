@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { authApi } from '../api/auth';
 import { setAuthToken, setUnauthorizedHandler } from '../api/client';
 import { clearApiCache } from '../hooks/useApi';
+import { registerForPushNotificationsAsync } from '../utils/notifications';
 
 const TOKEN_KEY = 'ridepool.token';
 const USER_KEY = 'ridepool.user';
@@ -15,16 +16,26 @@ export function AuthProvider({ children }) {
   const [token, setToken] = useState(null);
   const [initializing, setInitializing] = useState(true);
 
+  const syncPushToken = useCallback(() => {
+    registerForPushNotificationsAsync()
+      .then((pushToken) => {
+        if (pushToken) return authApi.setPushToken(pushToken);
+      })
+      .catch(() => {});
+  }, []);
+
   const applySession = useCallback(async ({ user: nextUser, token: nextToken }) => {
     setAuthToken(nextToken);
     setToken(nextToken);
     setUser(nextUser);
+    syncPushToken();
     // Persist in the background – the user shouldn't wait on disk writes to get into the app.
     SecureStore.setItemAsync(TOKEN_KEY, nextToken).catch(() => {});
     saveUser(nextUser);
-  }, []);
+  }, [syncPushToken]);
 
   const logout = useCallback(async () => {
+    await authApi.setPushToken(null).catch(() => {});
     setAuthToken(null);
     clearApiCache();
     setToken(null);
@@ -62,6 +73,7 @@ export function AuthProvider({ children }) {
         const fresh = await authApi.me();
         setUser(fresh);
         saveUser(fresh);
+        syncPushToken();
       } catch (err) {
         // A 401 is handled by the interceptor (signs out). Offline / slow server: keep the cached session.
         if (err.response?.status === 401 || !hasCachedUser) await logout();

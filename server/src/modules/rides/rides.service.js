@@ -2,6 +2,7 @@ import { prisma } from '../../config/prisma.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { isDriverBusy, pickAvailableDriver } from '../drivers/drivers.service.js';
 import { emitRideUpdated } from '../chat/chat.socket.js';
+import { sendPushToUsers } from '../../utils/notifications.js';
 import { RIDE_INCLUDE, serializeRide } from './rides.serializer.js';
 
 const ACTIVE_STATUSES = ['OPEN', 'MATCHED'];
@@ -181,10 +182,12 @@ export async function createRide(userId, input) {
 }
 
 export async function joinRide(rideId, userId) {
+  let wasOpen = false;
   await prisma.$transaction(async (tx) => {
     const ride = await fetchRideForUpdate(rideId, tx);
     assertActive(ride);
     assertNotDeparted(ride);
+    wasOpen = ride.status === 'OPEN';
 
     if (ride.members.some((member) => member.userId === userId)) {
       throw ApiError.conflict('You have already joined this ride');
@@ -201,10 +204,31 @@ export async function joinRide(rideId, userId) {
   }, TX_OPTIONS);
 
   emitRideUpdated(rideId);
-  return getRide(rideId, userId);
+  const updated = await getRide(rideId, userId);
+  const joinerName = updated.members.find((m) => m.userId === userId)?.name ?? 'A student';
+  const otherIds = updated.members.filter((m) => m.userId !== userId).map((m) => m.userId);
+  if (wasOpen && updated.status === 'MATCHED') {
+    const driverNote = updated.driver ? ` · Driver ${updated.driver.name} assigned` : '';
+    sendPushToUsers(
+      updated.members.map((m) => m.userId),
+      {
+        title: 'Ride matched!',
+        body: `${joinerName} joined ${updated.from.name} → ${updated.to.name}${driverNote}`,
+        data: { screen: 'ride', rideId },
+      },
+    );
+  } else if (otherIds.length) {
+    sendPushToUsers(otherIds, {
+      title: 'New co-rider joined',
+      body: `${joinerName} joined your ride to ${updated.to.name}`,
+      data: { screen: 'ride', rideId },
+    });
+  }
+  return updated;
 }
 
 export async function leaveRide(rideId, userId) {
+  let leaverName = 'A rider';
   await prisma.$transaction(async (tx) => {
     const ride = await fetchRideForUpdate(rideId, tx);
     assertActive(ride);
@@ -212,9 +236,11 @@ export async function leaveRide(rideId, userId) {
     if (ride.creatorId === userId) {
       throw ApiError.badRequest('You created this ride — cancel it instead of leaving');
     }
-    if (!ride.members.some((member) => member.userId === userId)) {
+    const leaver = ride.members.find((member) => member.userId === userId);
+    if (!leaver) {
       throw ApiError.badRequest('You are not part of this ride');
     }
+    leaverName = leaver.user.name;
 
     await tx.rideMember.update({
       where: { rideId_userId: { rideId, userId } },
@@ -224,7 +250,16 @@ export async function leaveRide(rideId, userId) {
   }, TX_OPTIONS);
 
   emitRideUpdated(rideId);
-  return getRide(rideId, userId);
+  const updated = await getRide(rideId, userId);
+  const remainingIds = updated.members.map((m) => m.userId);
+  if (remainingIds.length) {
+    sendPushToUsers(remainingIds, {
+      title: 'Rider left',
+      body: `${leaverName} left your ride to ${updated.to.name}`,
+      data: { screen: 'ride', rideId },
+    });
+  }
+  return updated;
 }
 
 export async function cancelRide(rideId, userId) {
@@ -239,7 +274,16 @@ export async function cancelRide(rideId, userId) {
   }, TX_OPTIONS);
 
   emitRideUpdated(rideId);
-  return getRide(rideId, userId);
+  const updated = await getRide(rideId, userId);
+  const otherIds = updated.members.filter((m) => m.userId !== userId).map((m) => m.userId);
+  if (otherIds.length) {
+    sendPushToUsers(otherIds, {
+      title: 'Ride cancelled',
+      body: `${updated.creator.name} cancelled the ride to ${updated.to.name}`,
+      data: { screen: 'ride', rideId },
+    });
+  }
+  return updated;
 }
 
 export async function setRideDriver(rideId, userId, driverId) {
@@ -260,7 +304,16 @@ export async function setRideDriver(rideId, userId, driverId) {
   }, TX_OPTIONS);
 
   emitRideUpdated(rideId);
-  return getRide(rideId, userId);
+  const updated = await getRide(rideId, userId);
+  const otherIds = updated.members.filter((m) => m.userId !== userId).map((m) => m.userId);
+  if (otherIds.length && updated.driver) {
+    sendPushToUsers(otherIds, {
+      title: 'Driver updated',
+      body: `${updated.driver.name} is now assigned to your ride to ${updated.to.name}`,
+      data: { screen: 'ride', rideId },
+    });
+  }
+  return updated;
 }
 
 /** Writes each rider's share for `totalFare`; the organiser's own share is settled by definition. */
@@ -307,7 +360,20 @@ export async function completeRide(rideId, userId, totalFare) {
   }, TX_OPTIONS);
 
   emitRideUpdated(rideId);
-  return getRide(rideId, userId);
+  const updated = await getRide(rideId, userId);
+  const others = updated.members.filter((m) => m.userId !== userId);
+  const share = others[0]?.fareShare;
+  if (others.length && share) {
+    sendPushToUsers(
+      others.map((m) => m.userId),
+      {
+        title: `Ride completed · ₹${share} due`,
+        body: `Pay ${updated.creator.name} your ₹${share} share for ${updated.to.name}`,
+        data: { screen: 'ride', rideId },
+      },
+    );
+  }
+  return updated;
 }
 
 /**
@@ -368,7 +434,16 @@ export async function claimPayment(rideId, userId, { utrLast4, paymentMethod = '
   }, TX_OPTIONS);
 
   emitRideUpdated(rideId);
-  return getRide(rideId, userId);
+  const updated = await getRide(rideId, userId);
+  const claimer = updated.members.find((m) => m.userId === userId);
+  if (claimer) {
+    sendPushToUsers([updated.creator.id], {
+      title: 'Payment submitted',
+      body: `${claimer.name} submitted ₹${claimer.fareShare ?? 0} via ${paymentMethod === 'CASH' ? 'Cash' : 'UPI'}`,
+      data: { screen: 'ride', rideId },
+    });
+  }
+  return updated;
 }
 
 export async function setPaymentStatus(rideId, actingUserId, targetUserId, { status, paymentMethod } = {}) {
@@ -414,5 +489,14 @@ export async function setPaymentStatus(rideId, actingUserId, targetUserId, { sta
   }, TX_OPTIONS);
 
   emitRideUpdated(rideId);
-  return getRide(rideId, actingUserId);
+  const updated = await getRide(rideId, actingUserId);
+  sendPushToUsers([targetUserId], {
+    title: status === 'PAID' ? 'Payment confirmed' : 'Payment marked pending',
+    body:
+      status === 'PAID'
+        ? `${updated.creator.name} confirmed your payment for ${updated.to.name}`
+        : `${updated.creator.name} reset your payment status to pending for ${updated.to.name}`,
+    data: { screen: 'ride', rideId },
+  });
+  return updated;
 }

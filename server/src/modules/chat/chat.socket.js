@@ -1,3 +1,5 @@
+import { prisma } from '../../config/prisma.js';
+import { sendPushToUsers } from '../../utils/notifications.js';
 import { verifyToken } from '../../utils/token.js';
 import { assertRideMember, sendMessage } from './chat.service.js';
 
@@ -124,6 +126,24 @@ export function registerChatSocket(io) {
         assertValidRideId(rideId);
         const message = await sendMessage(rideId, userId, content);
         io.to(roomName(rideId)).emit('new_message', message);
+
+        prisma.rideMember
+          .findMany({
+            where: { rideId, status: 'JOINED', userId: { not: userId } },
+            select: { userId: true },
+          })
+          .then((members) =>
+            sendPushToUsers(
+              members.map((m) => m.userId),
+              {
+                title: `${message.sender.name} · Ride chat`,
+                body: message.content,
+                data: { screen: 'chat', rideId },
+              },
+            ),
+          )
+          .catch(() => {});
+
         return message; // also returned in the ack so the sender's UI can confirm instantly
       }),
     );

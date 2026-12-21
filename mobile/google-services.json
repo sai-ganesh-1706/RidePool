@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "364673330530",
+    "project_id": "ryvo-9d2db",
+    "storage_bucket": "ryvo-9d2db.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:364673330530:android:e6a0bac294e6f51c44d03b",
+        "android_client_info": {
+          "package_name": "com.ridepool.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDXE9rxZ5mjlPk3rZXLMznsulyUe4H0j2Q"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

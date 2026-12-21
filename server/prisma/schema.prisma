@@ -51,6 +51,7 @@ model User {
   hostelBlock  String?
   roomNumber   String?
   upiId        String?
+  pushToken    String?
   role         Role     @default(STUDENT)
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())

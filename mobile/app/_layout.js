@@ -1,5 +1,6 @@
-import { Stack } from 'expo-router';
-import { useMemo } from 'react';
+import * as Notifications from 'expo-notifications';
+import { Stack, useRouter } from 'expo-router';
+import { useEffect, useMemo } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { warmUpServer } from '../src/api/client';
@@ -16,7 +17,24 @@ warmUpServer();
 function RootNavigator() {
   const { user, initializing } = useAuth();
   const { colors } = useTheme();
+  const router = useRouter();
   const screenOptions = useMemo(() => makeStackScreenOptions(colors), [colors]);
+
+  useEffect(() => {
+    if (!user) return undefined;
+    const handleResponse = (response) => {
+      const data = response?.notification?.request?.content?.data;
+      if (!data?.rideId) return;
+      if (data.screen === 'chat') router.push(`/ride/${data.rideId}/chat`);
+      else router.push(`/ride/${data.rideId}`);
+    };
+
+    Notifications.getLastNotificationResponseAsync().then((response) => {
+      if (response) handleResponse(response);
+    });
+    const sub = Notifications.addNotificationResponseReceivedListener(handleResponse);
+    return () => sub.remove();
+  }, [user, router]);
 
   if (initializing) return <Loading />;
 

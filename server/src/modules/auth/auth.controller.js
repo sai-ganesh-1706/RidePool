@@ -16,3 +16,8 @@ export const me = asyncHandler(async (req, res) => {
 export const updateMe = asyncHandler(async (req, res) => {
   res.json({ user: await authService.updateProfile(req.user.id, req.body) });
 });
+
+export const setPushToken = asyncHandler(async (req, res) => {
+  await authService.updatePushToken(req.user.id, req.body.pushToken);
+  res.json({ ok: true });
+});
