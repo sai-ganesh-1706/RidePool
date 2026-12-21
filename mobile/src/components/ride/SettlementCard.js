@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { radius, spacing, useThemedStyles } from '../../theme';
 import { formatRupees } from '../../utils/format';
-import { buildUpiUrl, openUpiPayment } from '../../utils/upi';
+import { buildUpiUrl } from '../../utils/upi';
 import Button from '../Button';
 import Card from '../Card';
 import SheetModal from '../SheetModal';
@@ -13,7 +13,7 @@ import UpiQrCode from './UpiQrCode';
 /**
  * Fare summary & UPI/Cash settlement shown after a ride is completed:
  *  - organiser: total, collection progress, full settlement summary when settled, and Edit fare (while all others are PENDING)
- *  - rider: Share/Copy UPI ID, Open UPI App, "I've Paid" (UPI with optional UTR last 4, or Cash), SUBMITTED waiting state, and PAID confirmation
+ *  - rider: Share/Copy UPI ID, QR code, "Paid via UPI" (with optional UTR last 4) / "Paid Cash", SUBMITTED waiting state, and PAID confirmation
  */
 export default function SettlementCard({ ride, userId, claiming = false, onEditFare, onClaimPayment }) {
   const { colors, styles } = useThemedStyles(createStyles);
@@ -45,16 +45,6 @@ export default function SettlementCard({ ride, userId, claiming = false, onEditF
         note: `Ridepool ${ride.from.name} to ${ride.to.name}`,
       })
     : null;
-
-  const handleOpenUpi = () => {
-    if (!ride.creator.upiId) return;
-    openUpiPayment({
-      upiId: ride.creator.upiId,
-      name: ride.creator.name,
-      amount: myShare,
-      note: `Ridepool ${ride.from.name} to ${ride.to.name}`,
-    });
-  };
 
   const openClaimModal = (initialMethod = 'UPI') => {
     setPaymentMethod(initialMethod);
@@ -173,23 +163,12 @@ export default function SettlementCard({ ride, userId, claiming = false, onEditF
                 <Text style={styles.upiValue} selectable>
                   {ride.creator.upiId}
                 </Text>
-                <View style={styles.upiButtons}>
-                  <Button
-                    title="Share UPI"
-                    icon="copy-outline"
-                    small
-                    style={styles.upiBtn}
-                    onPress={() => Share.share({ message: ride.creator.upiId })}
-                  />
-                  <Button
-                    title="Open UPI"
-                    icon="open-outline"
-                    variant="secondary"
-                    small
-                    style={styles.upiBtn}
-                    onPress={handleOpenUpi}
-                  />
-                </View>
+                <Button
+                  title="Share UPI"
+                  icon="copy-outline"
+                  small
+                  onPress={() => Share.share({ message: ride.creator.upiId })}
+                />
                 <Text style={styles.upiHint}>
                   Scan from a friend’s phone, or take a screenshot and upload it in GPay/PhonePe (“Scan any QR → Upload from gallery”).
                 </Text>
@@ -321,8 +300,6 @@ const createStyles = (colors) =>
     },
     upiLabel: { fontSize: 12, color: colors.muted, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
     upiValue: { fontSize: 16, color: colors.text, fontWeight: '800', textAlign: 'center' },
-    upiButtons: { flexDirection: 'row', gap: spacing.sm },
-    upiBtn: { flex: 1 },
     upiHint: { fontSize: 12, color: colors.muted, lineHeight: 17, textAlign: 'center' },
     organiserActions: { flexDirection: 'row', gap: spacing.sm },
     organiserBtn: { flex: 1 },
