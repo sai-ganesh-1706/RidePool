@@ -94,8 +94,22 @@ export function AuthProvider({ children }) {
       user,
       token,
       initializing,
-      login: async (credentials) => applySession(await authApi.login(credentials)),
-      register: async (details) => applySession(await authApi.register(details)),
+      login: async (credentials) => {
+        const res = await authApi.login(credentials);
+        if (res?.requiresVerification) return res;
+        await applySession(res);
+        return res;
+      },
+      register: async (details) => {
+        const res = await authApi.register(details);
+        if (res?.requiresVerification) return res;
+        await applySession(res);
+        return res;
+      },
+      verifyOtp: async (payload) => applySession(await authApi.verifyOtp(payload)),
+      resendOtp: (email) => authApi.resendOtp({ email }),
+      forgotPassword: (email) => authApi.forgotPassword({ email }),
+      resetPassword: async (payload) => applySession(await authApi.resetPassword(payload)),
       updateProfile: async (changes) => {
         const next = await authApi.updateMe(changes);
         setUser(next);

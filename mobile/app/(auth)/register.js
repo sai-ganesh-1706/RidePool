@@ -1,4 +1,4 @@
-import { Link } from 'expo-router';
+import { Link, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { getErrorMessage } from '../../src/api/client';
@@ -14,6 +14,7 @@ const INITIAL = { name: '', email: '', phone: '', hostelBlock: '', roomNumber: '
 export default function RegisterScreen() {
   const { styles } = useThemedStyles(createStyles);
   const { register } = useAuth();
+  const router = useRouter();
   const [form, setForm] = useState(INITIAL);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -26,9 +27,13 @@ export default function RegisterScreen() {
     setLoading(true);
     setError('');
     try {
-      await register({ ...form, name: form.name.trim(), email: form.email.trim(), phone: form.phone.trim() });
+      const res = await register({ ...form, name: form.name.trim(), email: form.email.trim(), phone: form.phone.trim() });
+      if (res?.requiresVerification) {
+        router.push({ pathname: '/verify-email', params: { email: res.email } });
+      }
     } catch (err) {
       setError(getErrorMessage(err));
+    } finally {
       setLoading(false);
     }
   };

@@ -50,9 +50,10 @@ model User {
   passwordHash String
   hostelBlock  String?
   roomNumber   String?
-  upiId        String?
-  pushToken    String?
-  role         Role     @default(STUDENT)
+  upiId         String?
+  pushToken     String?
+  emailVerified Boolean  @default(true)
+  role          Role     @default(STUDENT)
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -178,4 +179,15 @@ model Message {
 
   @@index([rideId, createdAt])
   @@map("messages")
+}
+
+model EmailOtp {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  codeHash  String
+  expiresAt DateTime
+  attempts  Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@map("email_otps")
 }

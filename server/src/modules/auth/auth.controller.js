@@ -9,6 +9,22 @@ export const login = asyncHandler(async (req, res) => {
   res.json(await authService.login(req.body));
 });
 
+export const verifyOtp = asyncHandler(async (req, res) => {
+  res.json(await authService.verifyOtp(req.body));
+});
+
+export const resendOtp = asyncHandler(async (req, res) => {
+  res.json(await authService.resendOtp(req.body));
+});
+
+export const forgotPassword = asyncHandler(async (req, res) => {
+  res.json(await authService.forgotPassword(req.body));
+});
+
+export const resetPassword = asyncHandler(async (req, res) => {
+  res.json(await authService.resetPassword(req.body));
+});
+
 export const me = asyncHandler(async (req, res) => {
   res.json({ user: await authService.getProfile(req.user.id) });
 });

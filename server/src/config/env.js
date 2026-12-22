@@ -19,6 +19,9 @@ const schema = z.object({
     .optional()
     .transform((value) => value?.trim().toLowerCase().replace(/^@/, '') || undefined),
   ADMIN_EMAILS: z.string().optional().transform(csv),
+  BREVO_API_KEY: z.string().trim().optional().transform((v) => v || undefined),
+  BREVO_SENDER_EMAIL: z.string().trim().default('ryvo2026@gmail.com'),
+  BREVO_SENDER_NAME: z.string().trim().default('Ryvo'),
 });
 
 const parsed = schema.safeParse(process.env);

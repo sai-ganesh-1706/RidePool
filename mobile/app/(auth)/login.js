@@ -1,4 +1,4 @@
-import { Link } from 'expo-router';
+import { Link, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { getErrorMessage } from '../../src/api/client';
@@ -12,6 +12,7 @@ import { radius, shadowStrong, spacing, useThemedStyles } from '../../src/theme'
 export default function LoginScreen() {
   const { colors, styles } = useThemedStyles(createStyles);
   const { login } = useAuth();
+  const router = useRouter();
   const passwordRef = useRef(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -25,9 +26,13 @@ export default function LoginScreen() {
     setLoading(true);
     setError('');
     try {
-      await login({ email: email.trim(), password });
+      const res = await login({ email: email.trim(), password });
+      if (res?.requiresVerification) {
+        router.push({ pathname: '/verify-email', params: { email: res.email } });
+      }
     } catch (err) {
       setError(getErrorMessage(err));
+    } finally {
       setLoading(false);
     }
   };
@@ -66,6 +71,7 @@ export default function LoginScreen() {
           onSubmitEditing={submit}
         />
         <InlineError message={error} />
+        <Link href="/forgot-password" style={styles.forgotLink}>Forgot password?</Link>
         <Button title="Log in" loading={loading} disabled={!ready} onPress={submit} />
       </View>
 
@@ -84,6 +90,7 @@ const createStyles = (colors) => StyleSheet.create({
   title: { fontSize: 30, fontWeight: '800', color: colors.text },
   subtitle: { fontSize: 15, color: colors.muted },
   form: { gap: spacing.lg },
+  forgotLink: { alignSelf: 'flex-end', color: colors.primaryText, fontSize: 14, fontWeight: '600', marginTop: -spacing.xs },
   footer: { textAlign: 'center', color: colors.muted, fontSize: 15 },
   link: { color: colors.primaryText, fontWeight: '700' },
 });

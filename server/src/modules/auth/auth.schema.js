@@ -49,3 +49,22 @@ export const pushTokenSchema = z.object({
     .regex(/^(ExponentPushToken|ExpoPushToken)\[[^\]]+\]$/, 'Invalid Expo push token')
     .nullable(),
 });
+
+export const verifyOtpSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Enter a valid email'),
+  code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit verification code'),
+});
+
+export const resendOtpSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Enter a valid email'),
+});
+
+export const forgotPasswordSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Enter a valid email'),
+});
+
+export const resetPasswordSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Enter a valid email'),
+  code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code'),
+  newPassword: z.string().min(8, 'Password must be at least 8 characters').max(100),
+});
