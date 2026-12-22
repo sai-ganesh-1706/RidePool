@@ -24,15 +24,17 @@ export default function ProfileScreen() {
   });
   const [saving, setSaving] = useState(false);
 
+  const isAdmin = user.role === 'ADMIN';
   const set = (key) => (value) => setForm((prev) => ({ ...prev, [key]: value }));
   const normalizedUpi = form.upiId.trim().toLowerCase();
-  const upiValid = !normalizedUpi || /^[a-z0-9.\-_]{2,256}@[a-z]{2,64}$/.test(normalizedUpi);
+  const upiValid = isAdmin || !normalizedUpi || /^[a-z0-9.\-_]{2,256}@[a-z]{2,64}$/.test(normalizedUpi);
   const changed =
     form.name !== user.name ||
     form.phone !== user.phone ||
-    form.hostelBlock !== (user.hostelBlock ?? '') ||
-    form.roomNumber !== (user.roomNumber ?? '') ||
-    normalizedUpi !== (user.upiId ?? '');
+    (!isAdmin &&
+      (form.hostelBlock !== (user.hostelBlock ?? '') ||
+        form.roomNumber !== (user.roomNumber ?? '') ||
+        normalizedUpi !== (user.upiId ?? '')));
 
   const save = async () => {
     if (!upiValid) {
@@ -41,7 +43,10 @@ export default function ProfileScreen() {
     }
     setSaving(true);
     try {
-      await updateProfile({ ...form, upiId: normalizedUpi });
+      const payload = isAdmin
+        ? { name: form.name, phone: form.phone }
+        : { ...form, upiId: normalizedUpi };
+      await updateProfile(payload);
       toast('Profile updated');
     } catch (err) {
       Alert.alert('Could not save', getErrorMessage(err));
@@ -68,23 +73,27 @@ export default function ProfileScreen() {
       <Card style={styles.form}>
         <TextField label="Name" value={form.name} onChangeText={set('name')} autoCapitalize="words" />
         <TextField label="Phone" value={form.phone} onChangeText={set('phone')} keyboardType="phone-pad" />
-        <View style={styles.pair}>
-          <View style={styles.half}>
-            <TextField label="Hostel block" value={form.hostelBlock} onChangeText={set('hostelBlock')} />
-          </View>
-          <View style={styles.half}>
-            <TextField label="Room no." value={form.roomNumber} onChangeText={set('roomNumber')} />
-          </View>
-        </View>
-        <TextField
-          label="UPI ID (for receiving ride shares)"
-          value={form.upiId}
-          onChangeText={set('upiId')}
-          placeholder="e.g. rahul@okicici"
-          autoCapitalize="none"
-          autoCorrect={false}
-          error={!upiValid ? 'Enter a valid UPI ID (e.g. name@upi)' : undefined}
-        />
+        {!isAdmin && (
+          <>
+            <View style={styles.pair}>
+              <View style={styles.half}>
+                <TextField label="Hostel block" value={form.hostelBlock} onChangeText={set('hostelBlock')} />
+              </View>
+              <View style={styles.half}>
+                <TextField label="Room no." value={form.roomNumber} onChangeText={set('roomNumber')} />
+              </View>
+            </View>
+            <TextField
+              label="UPI ID (for receiving ride shares)"
+              value={form.upiId}
+              onChangeText={set('upiId')}
+              placeholder="e.g. rahul@okicici"
+              autoCapitalize="none"
+              autoCorrect={false}
+              error={!upiValid ? 'Enter a valid UPI ID (e.g. name@upi)' : undefined}
+            />
+          </>
+        )}
         <Button title="Save changes" loading={saving} disabled={!changed || !form.name.trim() || !form.phone.trim() || !upiValid} onPress={save} />
       </Card>
 

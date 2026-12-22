@@ -27,6 +27,7 @@ export const registerSchema = z.object({
   password: z.string().min(8, 'Password must be at least 8 characters').max(100),
   hostelBlock: optionalText(50),
   roomNumber: optionalText(20),
+  upiId: optionalUpiId,
 });
 
 export const loginSchema = z.object({

@@ -9,7 +9,7 @@ import TextField from '../../src/components/TextField';
 import { useAuth } from '../../src/context/AuthContext';
 import { spacing, useThemedStyles } from '../../src/theme';
 
-const INITIAL = { name: '', email: '', phone: '', hostelBlock: '', roomNumber: '', password: '' };
+const INITIAL = { name: '', email: '', phone: '', hostelBlock: '', roomNumber: '', upiId: '', password: '' };
 
 export default function RegisterScreen() {
   const { styles } = useThemedStyles(createStyles);
@@ -20,14 +20,22 @@ export default function RegisterScreen() {
   const [error, setError] = useState('');
 
   const set = (key) => (value) => setForm((prev) => ({ ...prev, [key]: value }));
-  const ready = form.name.trim() && form.email.trim() && form.phone.trim() && form.password.length >= 8;
+  const normalizedUpi = form.upiId.trim().toLowerCase();
+  const upiValid = !normalizedUpi || /^[a-z0-9.\-_]{2,256}@[a-z]{2,64}$/.test(normalizedUpi);
+  const ready = form.name.trim() && form.email.trim() && form.phone.trim() && form.password.length >= 8 && upiValid;
 
   const submit = async () => {
     if (!ready || loading) return;
     setLoading(true);
     setError('');
     try {
-      const res = await register({ ...form, name: form.name.trim(), email: form.email.trim(), phone: form.phone.trim() });
+      const res = await register({
+        ...form,
+        name: form.name.trim(),
+        email: form.email.trim(),
+        phone: form.phone.trim(),
+        upiId: normalizedUpi || undefined,
+      });
       if (res?.requiresVerification) {
         router.push({ pathname: '/verify-email', params: { email: res.email } });
       }
@@ -57,6 +65,15 @@ export default function RegisterScreen() {
             <TextField label="Room no." placeholder="Optional" value={form.roomNumber} onChangeText={set('roomNumber')} />
           </View>
         </View>
+        <TextField
+          label="UPI ID (for receiving ride shares)"
+          placeholder="Optional · e.g. rahul@okicici"
+          value={form.upiId}
+          onChangeText={set('upiId')}
+          autoCapitalize="none"
+          autoCorrect={false}
+          error={!upiValid ? 'Enter a valid UPI ID (e.g. name@upi)' : undefined}
+        />
         <TextField
           label="Password"
           value={form.password}
