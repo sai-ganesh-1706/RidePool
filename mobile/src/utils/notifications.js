@@ -42,7 +42,8 @@ export async function registerForPushNotificationsAsync() {
 
     const { data } = await Notifications.getExpoPushTokenAsync({ projectId });
     return data ?? null;
-  } catch {
+  } catch (err) {
+    console.warn('Push registration failed:', err?.message ?? err);
     return null;
   }
 }

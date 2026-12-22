@@ -28,6 +28,7 @@ export async function sendPushToUsers(userIds, { title, body, data = {} }) {
       const messages = chunk.map((u) => ({
         to: u.pushToken,
         sound: 'default',
+        priority: 'high',
         channelId: 'default',
         title,
         body,
@@ -45,7 +46,8 @@ export async function sendPushToUsers(userIds, { title, body, data = {} }) {
       });
 
       if (!res.ok) {
-        console.error('Expo push HTTP error:', res.status);
+        const detail = await res.text().catch(() => '');
+        console.error('Expo push HTTP error:', res.status, detail);
         continue;
       }
 
@@ -53,8 +55,11 @@ export async function sendPushToUsers(userIds, { title, body, data = {} }) {
       const tickets = Array.isArray(json?.data) ? json.data : [];
       const staleUserIds = [];
       tickets.forEach((ticket, idx) => {
-        if (ticket?.status === 'error' && ticket?.details?.error === 'DeviceNotRegistered') {
-          staleUserIds.push(chunk[idx].id);
+        if (ticket?.status === 'error') {
+          console.error('Expo push ticket error:', ticket.details?.error ?? ticket.message);
+          if (ticket?.details?.error === 'DeviceNotRegistered') {
+            staleUserIds.push(chunk[idx].id);
+          }
         }
       });
 
